@@ -1,126 +1,99 @@
-[Setup, simulated example and architecture](docs/README.md) · [New platform video](https://youtu.be/3tm7NqCpE-c)
+# CVLabCore
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/FranciscoMunguiaGaleano/CVLabCore/04d94fd6020e5f67c6deb5961af74ff7b3248360/docs/imgs/CVLab.png" alt="alt text" width="20%"></p>
-This package contains the CVLabCore library to control the CVLab platform.
+CVLabCore is the Python package behind the [CVLab electrochemistry platform](https://github.com/FranciscoMunguiaGaleano/CVLab). Import it as `cvlab` to read robot positions, address laboratory accessories and retrieve instrument data. The same classes work with simulated and physical services. **Your addresses determine which equipment receives commands.**
 
----
+[![Watch the CVLab robotic platform demonstration on YouTube](https://i.ytimg.com/vi/3tm7NqCpE-c/hqdefault.jpg)](https://youtu.be/3tm7NqCpE-c)
 
-## Features
-- Wide range of supported hardware for CVLab
-- Provides single interface per device through REST APIs type irrespective of a particular manufacturer.
-- Easy addition of new devices.
+[Watch the demonstration](https://youtu.be/3tm7NqCpE-c) · [Full platform setup](https://github.com/FranciscoMunguiaGaleano/CVLab/blob/main/docs/installation.md) · [Device reference](docs/README.md)
 
----
-## Demo
+## Install the library
 
-<p align="center">
-  <a href="https://youtu.be/D0d3COF4XDA">
-    <img src="https://img.youtube.com/vi/D0d3COF4XDA/0.jpg" alt="CVLab Testing Video Thumbnail">
-  </a>
+For a standalone CVLabCore checkout, run the following from the directory containing pyproject.toml. Use a Python environment with pip.
 
-## Setup
-Clone this repo to your PC and run `pip install .` from the repository folder.
-
-## Examples
-For all the examples is necessary to load the configuration files as follows (the given values are just examples): 
-
-```
-CWD_PATH = os.getcwd()
-CONF_PATH = CWD_PATH + '\\backend\\data\\conf\\'
-ROUTINES_PATH = CWD_PATH + '\\backend\\data\\routines\\'
-
-sample = {
-        "sample_id": "Carbon",
-        "mass": 50.0,
-        "tolerance": 1.0,          # optional
-        "algorithm": "standard",    # optional, "standard" or "advanced"
-        "tapper_intensity": 50,     # optional
-        "tapper_duration": 3        # optional
-        }
-liquid = {
-        "liquid_id": "water",
-        "volume": 2,
-        "source_port": "I1",
-        "destination_port": "O1",   
-        "waste_port": "O3"
-}
-
-config = load_config(conf_file=CONF_PATH+'conf_dummy.json')
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -e .
+python -c "from cvlab.devices import Arm, Echem, PotentiostatClient"
 ```
 
-### Arm
-For the Gantry arm of CVLab the Arm class can be configured as follows:
-```
-arm = Arm(
-        name="Arm", 
-        arm_url=config.ARM_URL, 
-        arm_aux_url=config.PLC_URL, 
-        arm_aux_port=config.PLC_PORT)
-```
-The Arm class can control the gantry robot of CVLab with the following methods:
+The import check needs no instruments. Installing the package alone does not start any servers. If you already installed the UI backend requirements from the full platform checkout, that environment already includes an editable CVLabCore installation.
 
-```
-arm.close_gripper();time.sleep(0.3)
-arm.close_gripper();time.sleep(0.3)
-arm.send_gcode('G1 X10');time.sleep(0.3)
-arm.unlock();time.sleep(0.3)
-arm.home();time.sleep(0.3)
-arm.settings();time.sleep(0.3)
-arm.sleep();time.sleep(0.3)
-arm.get_position();time.sleep(0.3)
-arm.status();time.sleep(0.3)
-arm.reset();time.sleep(0.3)
-arm.wait_until_idle();time.sleep(0.3)
-arm.execute_routine(file=ROUTINES_PATH+'arm\\pick_cartridge_from_tower_1.json');time.sleep(0.3)
+## First example · read two robot positions
+
+For the examples below use the **full CVLab checkout**. It includes this library, the simulator and a matching device configuration. Start in a directory where you want the clone. Skip cloning if you already have it.
+
+```bash
+git clone --recurse-submodules https://github.com/FranciscoMunguiaGaleano/CVLab.git
+cd CVLab
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -e ./CVLabCore
+python -m pip install -r CVLabDummyServers/requirements.txt
+python CVLabDummyServers/servers/dummy_servers.py
 ```
 
-### Electrochemistry station (Echem)
-Echem is the station of CVLab that perform the Cyclic Voltametry tests, it can be defined as follows: 
+Leave the simulator running on an isolated development host. Confirm the arm, electrochemistry robot and potentiostat services started on ports 5000, 5001 and 5015. Stop if another process owns any of those ports.
 
-```
-echem = Echem(
-        name="Echem", 
-        echem_url=config.ECHEM_URL, 
-        echem_aux_url=config.ECHEM_AUX_URL, 
-        echem_aux_port=config.ECHEM_AUX_PORT,
-        pipette_url=config.PIPETTE_URL, 
-        pipette_aux_url=config.PIPETTE_AUX_URL,
-        pipette_aux_port=config.PIPETTE_AUX_PORT, 
-        plc_url=config.PLC_URL,
-        plc_port=config.PLC_PORT)
-```
-Echem can execute the following instructions:
+In a second terminal at the **CVLab root**, run `. .venv/bin/activate` and then `python`. Paste the following into that Python session. No React app, Flask UI backend or API key is needed.
 
+```python
+from pathlib import Path
+from cvlab.devices import Arm, Echem, PotentiostatClient
+from cvlab.utils.config import load_config
+
+profile = Path("CVLabUIBackend/backend/data/conf/conf_dummy.json")
+cfg = load_config(str(profile))
+if cfg is None:
+    raise RuntimeError(f"Check the profile and working directory: {profile.resolve()}")
+
+arm = Arm(name="Gantry", arm_url=cfg.ARM_URL,
+          arm_aux_url=cfg.PLC_URL, arm_aux_port=cfg.PLC_PORT)
+station = Echem(
+    name="Electrochemistry",
+    echem_url=cfg.ECHEM_URL,
+    echem_aux_url=cfg.ECHEM_AUX_URL, echem_aux_port=cfg.ECHEM_AUX_PORT,
+    pipette_url=cfg.PIPETTE_URL,
+    pipette_aux_url=cfg.PIPETTE_AUX_URL, pipette_aux_port=cfg.PIPETTE_AUX_PORT,
+    plc_url=cfg.PLC_URL, plc_port=cfg.PLC_PORT,
+    stirrer_url=cfg.STIRRER_URL, stirrer_port=cfg.STIRRER_PORT,
+)
+print(arm.get_position())
+print(station.get_position())
 ```
-    echem.send_gcode('G1 X10');time.sleep(0.3)
-    echem.unlock();time.sleep(0.3)
-    echem.home();time.sleep(0.3)
-    echem.settings();time.sleep(0.3)
-    echem.sleep();time.sleep(0.3)
-    echem.get_position();time.sleep(0.3)
-    echem.reset();time.sleep(0.3)
-    echem.wait_until_idle();time.sleep(0.3)
-    echem.execute_routine(file=ROUTINES_PATH+'echem\\pre_submerge_in_row_1.json');time.sleep(0.3)
-    echem.polisher_on();time.sleep(0.3)
-    echem.polisher_off();time.sleep(0.3)
-    echem.polisher_dropper_on();time.sleep(0.3)
-    echem.polisher_dropper_off();time.sleep(0.3)
-    echem.dryer_on();time.sleep(0.3)
-    echem.dryer_off();time.sleep(0.3)
-    echem.purger_on();time.sleep(0.3)
-    echem.purger_off();time.sleep(0.3)
-    echem.polisher_set_speed('slow');time.sleep(0.3)
-    echem.pipette_arm_home();time.sleep(0.3)
-    echem.pipette_arm_unlock();time.sleep(0.3)
-    echem.pipette_arm_sleep();time.sleep(0.3)
-    echem.pipette_arm_reset();time.sleep(0.3)
-    echem.pipete_arm_send_gcode(gcode="G90");time.sleep(0.3)
-    echem.pipette_arm_execute_routine(file=ROUTINES_PATH+'pipette\\above_electrode_1.json');time.sleep(0.3)
-    echem.pipette_home();time.sleep(0.3)
-    echem.pipette_eject_tip();time.sleep(0.3)
-    echem.pipette_preload();time.sleep(0.3)
-    echem.pipette_load();time.sleep(0.3)
-    echem.pipette_unload();time.sleep(0.3)
-    echem.pipette_set_speed(speed='slow');time.sleep(0.3)
+
+On a freshly started simulator, both replies include `state: Idle` and zero X, Y and Z values under `MPos`. If a call returns `None`, check the service and its console before continuing. These queries do not home or move a robot.
+
+## Second example · retrieve a simulated voltammogram
+
+Continue in the same session. This sends a measurement request. The explicit loopback check keeps the example on the expected dummy service. The unusual spelling of `POTENTIOSTASTS_URL` matches the configuration schema.
+
+```python
+import csv
+from io import StringIO
+
+if cfg.POTENTIOSTASTS_URL != "http://127.0.0.1:5015":
+    raise RuntimeError("This example requires the local dummy potentiostat")
+
+instrument = PotentiostatClient(base_url=cfg.POTENTIOSTASTS_URL)
+payload = instrument.cyclic_voltammetry(
+    potentiostat_id=1, i_range="5", start_potential=0,
+    potential_vertex=1, scan_rate=100, cycles=2, increment=0.01,
+)
+if not payload:
+    raise RuntimeError("No CSV returned. Check the dummy service on port 5015.")
+
+rows = list(csv.DictReader(StringIO(payload.decode("utf-8"))))
+print(len(rows), sorted({row["Cycle"] for row in rows}))
+print(rows[0])
 ```
+
+Expect `800 ['1', '2']` followed by a row with Potential, Current and Cycle. The simulator adds noise, so current values vary. The returned bytes remain in memory. A full workflow adds a blank, sample tracking, images and reporting. Exit Python and stop the simulator with Ctrl+C when finished.
+
+## How the library fits into CVLab
+
+![CVLab software architecture from the manuscript](docs/imgs/Software.jpg)
+
+A Python script can address the simulated services directly, as above. The React interface sends requests through Flask. The interactive runner creates its own device clients. The backend environment variable `CVLAB_SIMULATION` does not select a profile for standalone Python code.
+
+See the [device and configuration guide](docs/README.md) before adapting examples to your own setup.

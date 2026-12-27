@@ -1,31 +1,27 @@
-# CVLab device library
+# Device and configuration guide
 
-[Platform demonstration](https://youtu.be/3tm7NqCpE-c)
+[Installation and two runnable examples](../README.md) · [Platform demonstration](https://youtu.be/3tm7NqCpE-c)
 
-![CVLab platform from the draft manuscript](imgs/platform.jpg)
+![CVLab platform from the manuscript](imgs/platform.jpg)
 
-Install from the CVLabCore root using `python -m pip install -e .`. The pyproject defines the package and dependencies. requirements.txt is provided for dependency-only setup.
+## Choose a client
 
-## Check a simulated robot
+| Task | Import from cvlab.devices | Methods and behaviour |
+| --- | --- | --- |
+| Inspect gantry position | Arm | `get_position()` queries the controller. `open_gripper()` and `close_gripper()` actuate the PLC. |
+| Move a GRBL axis | RobotClient, Arm, Echem | `send_gcode()`, `home()`, `wait_until_idle()` and `execute_routine(file)` interact with the selected service. |
+| Control the electrochemical station | Echem | `raise_electrodes()`, `lower_electrodes()`, `polisher_set_speed()`, `turn_stirrers_on()`, `pipette_arm_send_gcode()` operate distinct mechanisms. |
+| Read a probe or camera | PHMeter, ToledoPhMeter, Camera | `read_ph()` uses probe-specific formats. `capture()` returns image bytes. |
+| Acquire measurements | PotentiostatClient | `status(id)` returns a device response. `cyclic_voltammetry()`, `linear_voltammetry()`, `open_circuit()` and `electrolysis()` can return CSV bytes. |
+| Prepare a sample | SolidDispenser, SyringePump, Mixer, Capper | The dispensing clients take device-specific dictionaries. Check the server's units and valve or cartridge assignment before use. |
+| Position and wash | TopCarousel, BottomCarousel, Stirrer, Plc | TCP commands control carousel motors, relays and washing accessories. |
 
-Start CVLabDummyServers and use a Python session from the CVLabCore directory with the sibling UI backend available.
+## Configuration and responses
 
-```python
-from cvlab.devices import Arm
-from cvlab.utils.config import load_config
+- [config.py](../cvlab/utils/config.py) defines the complete set of required keys. Use the matching checkout of CVLabUIBackend for the profiles in backend/data/conf. Missing, extra or malformed fields can cause `load_config()` to return `None`.
+- `conf_dummy.json` targets local simulators. `conf_dummy_fixed_ip.json` is a network simulation profile. `devices_urls.json` targets laboratory hardware. Check the actual destinations in the selected file.
+- [base.py](../cvlab/devices/base.py) implements HTTP and newline-terminated TCP communication. HTTP helpers can return `None` on failure. A successful TCP send confirms only that the command was written.
+- The robot `status()` wrapper uses cached coordinates. Use `get_position()` for the service's position response. Verify physical state independently if a command times out. Do not automatically repeat movements or dispensing after an uncertain response.
+- [potentiostat.py](../cvlab/devices/potentiostat.py) passes instrument IDs directly. The UI backend separately maps P1, P2 and P3 to service IDs 0, 1 and 2.
 
-cfg = load_config("../CVLabUIBackend/backend/data/conf/conf_dummy.json")
-if cfg is None:
-    raise RuntimeError("Check the simulator profile path")
-arm = Arm(name="Simulated arm", arm_url=cfg.ARM_URL,
-          arm_aux_url=cfg.PLC_URL, arm_aux_port=cfg.PLC_PORT)
-print(arm.get_position())
-```
-
-## Communication boundaries
-
-![Software architecture from the draft manuscript](imgs/Software.jpg)
-
-Device provides HTTP and newline-terminated TCP operations. RobotClient adds G-code and motion status requests. The arm, pipette and electrochemical gantry use robot services. Relays, carousels, stirring and pumps use TCP accessories. Potentiostat methods can return CSV bytes. Camera capture returns image bytes.
-
-Inspect method return values before chaining operations. A successful socket write alone cannot confirm movement. The configuration dataclass in cvlab/utils/config.py expects the full device profile. Standalone callers select their own file explicitly.
+The example calls in the main README are for a clean simulation environment. Physical routines require the installed geometry, calibration, consumables and supervised commissioning.
