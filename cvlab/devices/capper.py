@@ -1,4 +1,4 @@
-import time
+from ..utils.timing import instrument_wait
 import logging
 from .plc import Plc
 
@@ -11,15 +11,9 @@ class Capper:
     Uses a PLC for low-level actuation.
     """
 
-    def __init__(self, name: str, capper_url: str, capper_port: int):
+    def __init__(self, name: str, capper_url: str, capper_port: int, *, simulation=False):
+        self._wait = instrument_wait(simulation)
         self._plc = Plc(name=f"{name}_plc", plc_url=capper_url, plc_port=capper_port)
-
-    # ------------------------------------------------------------------
-    # Helper to sleep with logging
-    # ------------------------------------------------------------------
-    @staticmethod
-    def _wait(seconds: float):
-        time.sleep(seconds)
 
     # ------------------------------------------------------------------
     # Capper motion sequences
